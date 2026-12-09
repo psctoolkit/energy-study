@@ -12,7 +12,7 @@ FCG                         ! Iterative method:
 30                          ! IRST (restart for RGMRES and BiCGSTABL)
 1.d-6                       ! EPS
 %%%%%%%%%%%  Main preconditioner choices %%%%%%%%%%%%%%%%
-ML-MATCH-VCYC-L1-D-KRM-CPU  ! Longer descriptive name for preconditioner (up to 20 chars)
+ML-MATCH-VCYC-L1-D--L1J40-CPU  ! Longer descriptive name for preconditioner (up to 20 chars)
 ML                          ! Preconditioner type: NONE JACOBI GS FBGS BJAC AS ML POLY
 %
 %%%%%%%%%%%  First smoother (for all levels but coarsest) %%%%%%%%%%%%%%%%
@@ -69,12 +69,12 @@ FILTER                      ! Filtering of matrix:  FILTER NOFILTER
 -2                           ! Number of thresholds in vector, next line ignored if <= 0
 0.05 0.025                  ! Thresholds
 %%%%%%%%%%%  Coarse level solver  %%%%%%%%%%%%%%%%
-KRM                         ! Coarsest-level solver: MUMPS UMF SLU SLUDIST JACOBI GS BJAC KRM
+L1-JACOBI                   ! Coarsest-level solver: MUMPS UMF SLU SLUDIST JACOBI GS BJAC KRM
 ILU                         ! Coarsest-level subsolver for BJAC: ILU ILUT MILU UMF MUMPS SLU
 DIST                        ! Coarsest-level matrix distribution: DIST  REPL
 1                           ! Coarsest-level fillin P for ILU(P) and ILU(T,P)
 1.d-4                       ! Coarsest-level threshold T for ILU(T,P)
-1                           ! Number of sweeps for JACOBI/GS/BJAC coarsest-level solver
+40                          ! Number of sweeps for JACOBI/GS/BJAC coarsest-level solver
 %%%%%%%%%% Krylov coarse solver options %%%%%%%%%%
 FCG                         ! Krylov method for coarsest level
 BJAC                        ! Preconditioner for coarsest level

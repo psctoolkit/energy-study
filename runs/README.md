@@ -70,5 +70,15 @@ The four input files implement the following  preconditioners selecting the CPU 
 
 | Preconditioner          | Storage  | Cycle/Aggregation               | Smoother           | Coarse Solver  |
 | ----------------------- | -------- | ------------------------------- | ------------------ | -------------- |
-| ML-MATCH-VCYC-L1-D-KRM  | CPU/GPU  | V-Cycle, Compatible matching 8  | L1-Jacobi, 4 Sweep |  CG + L1-JACOBI (40 it. or 1d-4 tol) |
-| ML-VBM-VCYC-L1-D-KRM  | CPU/GPU  | V-Cycle, Smoothed aggregation  | L1-Jacobi, 4 Sweep |  CG + L1-JACOBI (40 it. or 1d-4 tol) |
+| ML-MATCH-VCYC-L1-D-L1J40  | CPU/GPU  | V-Cycle, Compatible matching 8  | L1-Jacobi, 4 Sweep |  L1-JACOBI 40 iterations |
+| ML-VBM-VCYC-L1-D-L1J40  | CPU/GPU  | V-Cycle, Smoothed aggregation  | L1-Jacobi, 4 Sweep |  L1-JACOBI 40 iterations |
+
+To ensure the solution on the coarsest level is effective, its size must not be too large; this can be configured by setting the following in the input files:
+
+```text
+-3                          ! Target coarse matrix size per process; if <0, lib default
+```
+
+by specifying a target size per process such that the global dimension at that level is approximately 2000.
+
+The library's default setting requires 200 unknowns per process; for a large number of processes, or a very large initial problem size, this could result in a system that is too ill-conditioned for the chosen coarse solver; hence the requirement of writing there a feasible number.
