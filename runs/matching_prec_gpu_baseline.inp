@@ -1,9 +1,9 @@
 %%%%%%%%%%%  General  arguments % Lines starting with % are ignored.
 HLG                         ! Storage format CSR COO JAD
-0080                        ! IDIM; domain size. Linear system size is IDIM**3
+0120                        ! IDIM; domain size. Linear system size is IDIM**3
 POISSON                     ! PDECOEFF: POISSON, EXP, BOX, GAUSS
 0.01d0                      ! DT: backward Euler time step
-60                          ! NSTEPS: number of time steps
+120                         ! NSTEPS: number of time steps
 FCG                         ! Iterative method:
 %                           !    BiCGSTAB BiCGSTABL BiCG CG CGS FCG GCR RGMRES RICHARDSON
 2                           ! ISTOPC
@@ -12,7 +12,7 @@ FCG                         ! Iterative method:
 30                          ! IRST (restart for RGMRES and BiCGSTABL)
 1.d-6                       ! EPS
 %%%%%%%%%%%  Main preconditioner choices %%%%%%%%%%%%%%%%
-ML-MATCH-VCYC-L1-D-KRM   ! Longer descriptive name for preconditioner (up to 20 chars)
+ML-MATCH-VCYC-L1-D-KRM-GPU  ! Longer descriptive name for preconditioner (up to 20 chars)
 ML                          ! Preconditioner type: NONE JACOBI GS FBGS BJAC AS ML POLY
 %
 %%%%%%%%%%%  First smoother (for all levels but coarsest) %%%%%%%%%%%%%%%%

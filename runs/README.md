@@ -17,14 +17,14 @@ OMP_NUM_THREADS=1 mpiexec -n 4 ./amg_d_pde3d decoupled_prec_cpu_baseline.inp
 
 ### Choosing a baseline
 
-The four inputs cover two execution targets and two AMG aggregation strategies. All four use the `POISSON` coefficients, an `80 × 80 × 80` interior grid, and a time step of `0.01`.
+The four inputs cover two execution targets and two AMG aggregation strategies. All four use the `POISSON` coefficients, an `120 × 120 × 120` interior grid, and a time step of `0.01`.
 
 | Input file in `runs/` | Target | Matrix format | AMG aggregation | Time steps |
 |---|---|---|---|---:|
-| `decoupled_prec_cpu_baseline.inp` | CPU | `CSR` | Decoupled (`DEC`, `SOC1`) | 60 |
-| `decoupled_prec_gpu_baseline.inp` | GPU | `HLG` | Decoupled (`DEC`, `SOC1`) | 60 |
-| `matching_prec_cpu_baseline.inp` | CPU | `CSR` | Coupled matching (`COUPLED`, `MATCHBOXP`) | 60 |
-| `matching_prec_gpu_baseline.inp` | GPU | `HLG` | Coupled matching (`COUPLED`, `MATCHBOXP`) | 60 |
+| `decoupled_prec_cpu_baseline.inp` | CPU | `CSR` | Decoupled (`DEC`, `SOC1`) | 120 |
+| `decoupled_prec_gpu_baseline.inp` | GPU | `HLG` | Decoupled (`DEC`, `SOC1`) | 120 |
+| `matching_prec_cpu_baseline.inp` | CPU | `CSR` | Coupled matching (`COUPLED`, `MATCHBOXP`) | 120 |
+| `matching_prec_gpu_baseline.inp` | GPU | `HLG` | Coupled matching (`COUPLED`, `MATCHBOXP`) | 120 |
 
 The reported solve time and iteration count cover **all** time steps.
 
@@ -65,3 +65,10 @@ To define a new run, copy the closest baseline to `input.inp` and edit the value
 The remaining entries configure the linear solver and preconditioner. The Krylov settings include the iterative method, stopping criterion, tolerance (`EPS`), and maximum iterations per time step (`ITMAX`). The AMG settings control the cycle, aggregation algorithm, pre- and post-smoothers, number of smoothing sweeps, and coarse-grid solver.
 
 The solver builds the preconditioner once and reuses it at every time step. In `output.out`, `Total preconditioner setup time` records that one-time cost, `Time to solve system` covers the full time loop, and the residual norms refer to the final step.
+
+The four input files implement the following  preconditioners selecting the CPU or GPU format.
+
+| Preconditioner          | Storage  | Cycle/Aggregation               | Smoother           | Coarse Solver  |
+| ----------------------- | -------- | ------------------------------- | ------------------ | -------------- |
+| ML-MATCH-VCYC-L1-D-KRM  | CPU/GPU  | V-Cycle, Compatible matching 8  | L1-Jacobi, 4 Sweep |  CG + L1-JACOBI (40 it. or 1d-4 tol) |
+| ML-VBM-VCYC-L1-D-KRM  | CPU/GPU  | V-Cycle, Smoothed aggregation  | L1-Jacobi, 4 Sweep |  CG + L1-JACOBI (40 it. or 1d-4 tol) |
