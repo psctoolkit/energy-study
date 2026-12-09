@@ -1,8 +1,9 @@
 %%%%%%%%%%%  General  arguments % Lines starting with % are ignored.
-HLG                        ! Storage format CSR COO JAD
-[[SIZE]]                     ! IDIM; domain size. Linear system size is IDIM**3
+HLG                         ! Storage format CSR COO JAD
+0080                        ! IDIM; domain size. Linear system size is IDIM**3
 POISSON                     ! PDECOEFF: POISSON, EXP, BOX, GAUSS
-%                           ! Coefficients of the PDE
+0.01d0                      ! DT: backward Euler time step
+3                           ! NSTEPS: number of time steps
 FCG                         ! Iterative method:
 %                           !    BiCGSTAB BiCGSTABL BiCG CG CGS FCG GCR RGMRES RICHARDSON
 2                           ! ISTOPC

@@ -1,0 +1,405 @@
+diff --git a/configure-scripts/README.md b/configure-scripts/README.md
+index 66ea96f..e28db07 100644
+--- a/configure-scripts/README.md
++++ b/configure-scripts/README.md
+@@ -20,3 +20,17 @@ Finally, the numerical test:
+ cd src
+ make
+ ```
++
++Run a small heat problem from the repository root.
++
++```bash
++sed 's/\[\[SIZE\]\]/16/g' runs/decoupled_prec_cpu_baseline.inp > /tmp/heat.inp
++mpiexec -n 2 runs/amg_d_pde3d /tmp/heat.inp
++```
++
++The two records after `PDECOEFF` are the positive time step `dt` and the
++positive integer `nsteps`. The templates use `0.01` and `3`, reaching
++`t = 0.03`. For `POISSON`, the interior starts at zero, the two x faces
++are held at one, and the other faces are held at zero. The diffusivity is 1/80.
++The solve time and iteration count cover all steps. The residual norms refer
++to the final step.
+diff --git a/runs/decoupled_prec_cpu_baseline.inp b/runs/decoupled_prec_cpu_baseline.inp
+index 4d1484d..d21414d 100644
+--- a/runs/decoupled_prec_cpu_baseline.inp
++++ b/runs/decoupled_prec_cpu_baseline.inp
+@@ -2,7 +2,8 @@
+ HLG                        ! Storage format CSR COO JAD
+ [[SIZE]]                        ! IDIM; domain size. Linear system size is IDIM**3
+ POISSON                     ! PDECOEFF: POISSON, EXP, BOX, GAUSS
+-%                           ! Coefficients of the PDE
++0.01d0                      ! DT: backward Euler time step
++3                           ! NSTEPS: number of time steps
+ FCG                         ! Iterative method:
+ %                           !    BiCGSTAB BiCGSTABL BiCG CG CGS FCG GCR RGMRES RICHARDSON
+ 2                           ! ISTOPC
+diff --git a/runs/decoupled_prec_gpu_baseline.inp b/runs/decoupled_prec_gpu_baseline.inp
+index 4d1484d..d21414d 100644
+--- a/runs/decoupled_prec_gpu_baseline.inp
++++ b/runs/decoupled_prec_gpu_baseline.inp
+@@ -2,7 +2,8 @@
+ HLG                        ! Storage format CSR COO JAD
+ [[SIZE]]                        ! IDIM; domain size. Linear system size is IDIM**3
+ POISSON                     ! PDECOEFF: POISSON, EXP, BOX, GAUSS
+-%                           ! Coefficients of the PDE
++0.01d0                      ! DT: backward Euler time step
++3                           ! NSTEPS: number of time steps
+ FCG                         ! Iterative method:
+ %                           !    BiCGSTAB BiCGSTABL BiCG CG CGS FCG GCR RGMRES RICHARDSON
+ 2                           ! ISTOPC
+diff --git a/runs/matching_prec_cpu_baseline.inp b/runs/matching_prec_cpu_baseline.inp
+index eabaaa2..b8920dd 100644
+--- a/runs/matching_prec_cpu_baseline.inp
++++ b/runs/matching_prec_cpu_baseline.inp
+@@ -2,7 +2,8 @@
+ HLG                        ! Storage format CSR COO JAD
+ [[SIZE]]                     ! IDIM; domain size. Linear system size is IDIM**3
+ POISSON                     ! PDECOEFF: POISSON, EXP, BOX, GAUSS
+-%                           ! Coefficients of the PDE
++0.01d0                      ! DT: backward Euler time step
++3                           ! NSTEPS: number of time steps
+ FCG                         ! Iterative method:
+ %                           !    BiCGSTAB BiCGSTABL BiCG CG CGS FCG GCR RGMRES RICHARDSON
+ 2                           ! ISTOPC
+diff --git a/runs/matching_prec_gpu_baseline.inp b/runs/matching_prec_gpu_baseline.inp
+index eabaaa2..b8920dd 100644
+--- a/runs/matching_prec_gpu_baseline.inp
++++ b/runs/matching_prec_gpu_baseline.inp
+@@ -2,7 +2,8 @@
+ HLG                        ! Storage format CSR COO JAD
+ [[SIZE]]                     ! IDIM; domain size. Linear system size is IDIM**3
+ POISSON                     ! PDECOEFF: POISSON, EXP, BOX, GAUSS
+-%                           ! Coefficients of the PDE
++0.01d0                      ! DT: backward Euler time step
++3                           ! NSTEPS: number of time steps
+ FCG                         ! Iterative method:
+ %                           !    BiCGSTAB BiCGSTABL BiCG CG CGS FCG GCR RGMRES RICHARDSON
+ 2                           ! ISTOPC
+diff --git a/src/Makefile b/src/Makefile
+new file mode 100644
+index 0000000..73d4456
+--- /dev/null
++++ b/src/Makefile
+@@ -0,0 +1,13 @@
++PREFIX ?= ../install
++include $(PREFIX)/include/Make.inc.amg4psblas
++
++FINCLUDES = $(FMFLAG)$(PREFIX)/modules $(PSBLAS_INCLUDES)
++FDEFINES = $(AMGFDEFINES) $(FCUDEFINES)
++modules = data_input.o amg_d_genpde_mod.o amg_d_pde3d_poisson_mod.o \
++          amg_d_pde3d_exp_mod.o amg_d_pde3d_box_mod.o amg_d_pde3d_gauss_mod.o
++
++../runs/amg_d_pde3d: amg_d_pde3d_repeated.o $(modules)
++	$(FLINK) $(FCFLAGS) -o $@ $^ -L$(PREFIX)/lib -lamg_prec $(LPSB_CUDA) \
++	    -lpsb_ext $(PSBLAS_LIBS) $(CUDA_LIBS) $(LDLIBS)
++
++amg_d_pde3d_repeated.o: $(modules)
+diff --git a/src/amg_d_pde3d_repeated.F90 b/src/amg_d_pde3d_repeated.F90
+index 3cf910c..ed15c8f 100644
+--- a/src/amg_d_pde3d_repeated.F90
++++ b/src/amg_d_pde3d_repeated.F90
+@@ -36,26 +36,10 @@
+ !
+ !
+ !
+-! File: amg_d_pde3d.f90
+-!
+-! Program: amg_d_pde3d
+-! This sample program solves a linear system obtained by discretizing a
+-! PDE with Dirichlet BCs.
+-!
+-!
+-! The PDE is a general second order equation in 3d
+-!
+-!   a1 dd(u)  a2 dd(u)    a3 dd(u)    b1 d(u)   b2 d(u)  b3 d(u)
+-! -   ------ -  ------ -  ------ +  -----  +  ------  +  ------ + c u = f
+-!      dxdx     dydy       dzdz        dx       dy         dz
+-!
+-! with Dirichlet boundary conditions
+-!   u = g
+-!
+-!  on the unit cube  0<=x,y,z<=1.
+-!
+-!
+-! Note that if b1=b2=b3=c=0., the PDE is the  Laplace equation.
++! Advance u_t + L u = 0 on the unit cube by backward Euler. L is the
++! selected spatial operator (for POISSON, L = -(1/80) Laplacian).
++! Start with zero interior temperature and the fixed Dirichlet values
++! supplied by the selected coefficient module.
+ !
+ ! There are three choices available for data distribution:
+ ! 1. A simple BLOCK distribution
+@@ -66,6 +50,7 @@
+ !
+ program amg_d_pde3d_repeated
+    use psb_base_mod
++   use psb_ext_mod, only : psb_d_ell_sparse_mat, psb_d_hll_sparse_mat, psb_d_hdia_sparse_mat, psb_d_dns_sparse_mat
+    use amg_prec_mod
+    use psb_linsolve_mod
+    use psb_util_mod
+@@ -87,11 +72,12 @@ program amg_d_pde3d_repeated
+    character(len=20) :: kmethd, ptype
+    character(len=5)  :: afmt, buildfmt
+    character(len=32)  :: pdecoeff
+-   integer(psb_ipk_) :: idim
+-   integer(psb_epk_) :: system_size
++   integer(psb_ipk_) :: idim, nsteps, step
++   real(psb_dpk_)    :: dt
++   integer(psb_epk_) :: system_size, total_iter
+ 
+    ! miscellaneous
+-   real(psb_dpk_) :: t1, t2, tprec, thier, tslv, tsmth, tpgen
++   real(psb_dpk_) :: t1, t2, thier, tslv, tsmth, tpgen
+ 
+    ! sparse matrix and preconditioner
+    type(psb_dspmat_type) :: a
+@@ -99,7 +85,7 @@ program amg_d_pde3d_repeated
+    ! descriptor
+    type(psb_desc_type)   :: desc_a
+    ! dense vectors
+-   type(psb_d_vect_type) :: x,b,r
++   type(psb_d_vect_type) :: x,b,rhs
+    ! parallel environment
+    type(psb_ctxt_type) :: ctxt
+    integer(psb_ipk_)   :: iam, np, nth
+@@ -132,7 +118,7 @@ program amg_d_pde3d_repeated
+    ! solver parameters
+    integer(psb_ipk_)        :: iter, itmax,itrace, istopc, irst, nlv
+    integer(psb_epk_) :: amatsize, precsize, descsize, vecsize
+-   real(psb_dpk_)   :: err, resmx, resmxp
++   real(psb_dpk_)   :: err, resmx, resmxp, temperature_norm
+ 
+    ! Solver data
+    type solverdata
+@@ -249,7 +235,7 @@ program amg_d_pde3d_repeated
+ 
+    info=psb_success_
+ 
+-   write(buildfmt,'("CSR")')
++   buildfmt = 'COO'
+ 
+    call psb_init(ctxt)
+    call psb_info(ctxt,iam,np)
+@@ -292,7 +278,7 @@ program amg_d_pde3d_repeated
+    !
+    !  get parameters
+    !
+-   call get_parms(ctxt,afmt,idim,s_choice,p_choice,pdecoeff)
++   call get_parms(ctxt,afmt,idim,s_choice,p_choice,pdecoeff,dt,nsteps)
+ 
+    !
+    !  allocate and fill in the coefficient matrix, rhs and initial guess
+@@ -324,9 +310,6 @@ program amg_d_pde3d_repeated
+       goto 9999
+    end select
+ 
+-
+-   call psb_barrier(ctxt)
+-   tpgen = psb_wtime() - t1
+    if(info /= psb_success_) then
+       info=psb_err_from_subroutine_
+       ch_err='amg_gen_pde3d'
+@@ -334,6 +317,12 @@ program amg_d_pde3d_repeated
+       goto 9999
+    end if
+ 
++   ! Shift the assembled spatial operator before converting to the solver format.
++   call a%scalpid(dt,info)                 ! A <- I + dt*A
++   if (info /= psb_success_) goto 9999
++   call psb_barrier(ctxt)
++   tpgen = psb_wtime() - t1
++
+    if (iam == psb_root_) &
+    & write(psb_out_unit,'("PDE Coefficients             : ",a)')pdecoeff
+    if (iam == psb_root_) &
+@@ -595,12 +584,12 @@ program amg_d_pde3d_repeated
+    end if
+ 
+    call psb_amx(ctxt, thier)
+-   call psb_amx(ctxt, tprec)
++   call psb_amx(ctxt, tsmth)
+ 
+    if(iam == psb_root_) then
+       write(psb_out_unit,'(" ")')
+       write(psb_out_unit,'("Preconditioner: ",a)') trim(p_choice%descr)
+-      write(psb_out_unit,'("Preconditioner time: ",es12.5)')thier+tprec
++      write(psb_out_unit,'("Preconditioner time: ",es12.5)')thier+tsmth
+       write(psb_out_unit,'(" ")')
+    end if
+ 
+@@ -610,51 +599,52 @@ program amg_d_pde3d_repeated
+       & smoother=p_choice%dump_smoother, solver=p_choice%dump_solver, &
+       & global_num=p_choice%dump_global_num)
+    end if
+-   !
+-   ! iterative method parameters
+-   !
+-   call psb_barrier(ctxt)
+-   t1 = psb_wtime()
+-   select case(psb_toupper(trim(s_choice%kmethd)))
+-    case('RICHARDSON')
+-      call psb_richardson(a,prec,b,x,s_choice%eps,&
+-      & desc_a,info,itmax=s_choice%itmax,iter=iter,&
+-      & err=err,itrace=s_choice%itrace,&
+-      & istop=s_choice%istopc)
+-    case('BICGSTAB','BICGSTABL','BICG','CG','CGS','FCG','GCR','RGMRES')
+-      call psb_krylov(s_choice%kmethd,a,prec,b,x,s_choice%eps,&
+-      & desc_a,info,itmax=s_choice%itmax,iter=iter,err=err,itrace=s_choice%itrace,&
+-      & istop=s_choice%istopc,irst=s_choice%irst)
+-    case default
+-      write(psb_err_unit,*) 'Unknown method :"',trim(s_choice%kmethd),'"'
+-      info=psb_err_invalid_input_
+-      call psb_errpush(info,name)
+-      goto 9999
+-   end select
+-   call psb_barrier(ctxt)
+-   tslv = psb_wtime() - t1
+ 
+-   call psb_amx(ctxt,tslv)
+-
+-   if(info /= psb_success_) then
+-      info=psb_err_from_subroutine_
+-      ch_err='solver routine'
+-      call psb_errpush(info,name,a_err=ch_err)
+-      goto 9999
+-   end if
++   call psb_geall(rhs,desc_a,info)
++   if (info == psb_success_) call psb_geasb(rhs,desc_a,info,mold=vmold,scratch=.true.)
++   if (info /= psb_success_) goto 9999
+ 
++   total_iter = 0
++   call psb_barrier(ctxt)
++   t1 = psb_wtime()
++   do step = 1, nsteps
++      ! b holds the fixed boundary/source load. x still holds the previous step.
++      call psb_geaxpby(done,x,dzero,rhs,desc_a,info)
++      if (info == psb_success_) call psb_geaxpby(dt,b,done,rhs,desc_a,info)
++      if (info /= psb_success_) goto 9999
++      select case(psb_toupper(trim(s_choice%kmethd)))
++       case('RICHARDSON')
++         call psb_richardson(a,prec,rhs,x,s_choice%eps,&
++         & desc_a,info,itmax=s_choice%itmax,iter=iter,&
++         & err=err,itrace=s_choice%itrace,&
++         & istop=s_choice%istopc)
++       case('BICGSTAB','BICGSTABL','BICG','CG','CGS','FCG','GCR','RGMRES')
++         call psb_krylov(s_choice%kmethd,a,prec,rhs,x,s_choice%eps,&
++         & desc_a,info,itmax=s_choice%itmax,iter=iter,err=err,itrace=s_choice%itrace,&
++         & istop=s_choice%istopc,irst=s_choice%irst)
++       case default
++         write(psb_err_unit,*) 'Unknown method :"',trim(s_choice%kmethd),'"'
++         info=psb_err_invalid_input_
++         call psb_errpush(info,name)
++         goto 9999
++      end select
++      if (info /= psb_success_) goto 9999
++      if (.not.(err <= s_choice%eps)) then
++         if (iam == psb_root_) write(psb_err_unit,*) 'Solver failed at time step ',step,', error estimate ',err
++         call psb_abort(ctxt)
++      end if
++      total_iter = total_iter + iter
++   end do
+    call psb_barrier(ctxt)
+    tslv = psb_wtime() - t1
+    call psb_amx(ctxt,tslv)
+ 
+-   ! compute residual norms
+-   call psb_geall(r,desc_a,info)
+-   call r%zero()
+-   call psb_geasb(r,desc_a,info)
+-   call psb_geaxpby(done,b,dzero,r,desc_a,info)
+-   call psb_spmm(-done,a,x,done,r,desc_a,info)
+-   resmx  = psb_genrm2(r,desc_a,info)
+-   resmxp = psb_geamax(r,desc_a,info)
++   ! The last step's RHS is no longer needed, so use it for the residual.
++   call psb_spmm(-done,a,x,done,rhs,desc_a,info)
++   if (info /= psb_success_) goto 9999
++   resmx  = psb_genrm2(rhs,desc_a,info)
++   resmxp = psb_geamax(rhs,desc_a,info)
++   temperature_norm = psb_genrm2(x,desc_a,info)
+ 
+    vecsize = x%sizeof()
+    amatsize = a%sizeof()
+@@ -673,18 +663,23 @@ program amg_d_pde3d_repeated
+       write(psb_out_unit,'("Discretization domain size         : ",i12)') idim
+       write(psb_out_unit,'("Linear system size                 : ",i12)') system_size
+       write(psb_out_unit,'("PDE Coefficients                   : ",a)') trim(pdecoeff)
++      write(psb_out_unit,'("Time step dt                       : ",es12.5)') dt
++      write(psb_out_unit,'("Time steps completed               : ",i12)') nsteps
++      write(psb_out_unit,'("Final time                         : ",es12.5)') nsteps*dt
++      write(psb_out_unit,'("Final temperature 2-norm           : ",es16.9)') temperature_norm
+       write(psb_out_unit,'("Problem setup time                 : ",es12.5)') tpgen
+       write(psb_out_unit,'("Krylov method                      : ",a)') trim(s_choice%kmethd)
+       write(psb_out_unit,'("Preconditioner                     : ",a)') trim(p_choice%descr)
+-      write(psb_out_unit,'("Iterations to convergence          : ",i12)')    iter
++      write(psb_out_unit,'("Iterations to convergence          : ",i12)') total_iter
+       write(psb_out_unit,'("Relative error estimate on exit    : ",es12.5)') err
+       write(psb_out_unit,'("Number of levels in hierarchy      : ",i12)')    prec%get_nlevs()
+       write(psb_out_unit,'("Time to build hierarchy            : ",es12.5)') thier
+       write(psb_out_unit,'("Time to build smoothers            : ",es12.5)') tsmth
+       write(psb_out_unit,'("Total preconditioner setup time    : ",es12.5)') tsmth+thier
+       write(psb_out_unit,'("Time to solve system               : ",es12.5)') tslv
+-      write(psb_out_unit,'("Time per iteration                 : ",es12.5)') tslv/iter
+-      write(psb_out_unit,'("Total time                         : ",es12.5)') tslv+tprec+thier
++      if (total_iter > 0) &
++      & write(psb_out_unit,'("Time per iteration                 : ",es12.5)') tslv/total_iter
++      write(psb_out_unit,'("Total time                         : ",es12.5)') tslv+tsmth+thier
+       write(psb_out_unit,'("Residual 2-norm                    : ",es12.5)') resmx
+       write(psb_out_unit,'("Residual inf-norm                  : ",es12.5)') resmxp
+       write(psb_out_unit,'("Total memory occupation for X      : ",i16)') vecsize
+@@ -692,7 +687,7 @@ program amg_d_pde3d_repeated
+       write(psb_out_unit,'("Total memory occupation for DESC_A : ",i16)') descsize
+       write(psb_out_unit,'("Total memory occupation for PREC   : ",i16)') precsize
+       write(psb_out_unit,'("Total memory occupation            : ",i16)') &
+-      & amatsize + descsize+precsize+2*vecsize
++      & amatsize + descsize+precsize+3*vecsize
+       write(psb_out_unit,'("Storage format for A               : ",a  )') a%get_fmt()
+       write(psb_out_unit,'("Storage format for DESC_A          : ",a  )') desc_a%get_fmt()
+ 
+@@ -701,6 +696,7 @@ program amg_d_pde3d_repeated
+    !
+    !  cleanup storage and exit
+    !
++   call psb_gefree(rhs,desc_a,info)
+    call psb_gefree(b,desc_a,info)
+    call psb_gefree(x,desc_a,info)
+    call psb_spfree(a,desc_a,info)
+@@ -728,12 +724,14 @@ contains
+    !
+    ! get iteration parameters from standard input
+    !
+-   subroutine get_parms(ctxt,afmt,idim,solve,prec,pdecoeff)
++   subroutine get_parms(ctxt,afmt,idim,solve,prec,pdecoeff,dt,nsteps)
++      use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
+ 
+       implicit none
+ 
+       type(psb_ctxt_type) :: ctxt
+-      integer(psb_ipk_)   :: idim
++      integer(psb_ipk_)   :: idim, nsteps
++      real(psb_dpk_)      :: dt
+       character(len=*)    :: afmt
+       type(solverdata)    :: solve
+       type(precdata)      :: prec
+@@ -765,6 +763,12 @@ contains
+          call read_data(afmt,inp_unit)            ! matrix storage format
+          call read_data(idim,inp_unit)            ! Discretization grid size
+          call read_data(pdecoeff,inp_unit)        ! PDE Coefficients
++         call read_data(dt,inp_unit)              ! backward Euler time step
++         call read_data(nsteps,inp_unit)          ! number of time steps
++         if (.not.ieee_is_finite(dt) .or. dt <= dzero .or. nsteps < 1) then
++            write(psb_err_unit,*) 'Expected finite dt > 0 and nsteps >= 1'
++            call psb_abort(ctxt)
++         end if
+          ! Krylov solver data
+          call read_data(solve%kmethd,inp_unit)    ! Krylov solver
+          call read_data(solve%istopc,inp_unit)    ! stopping criterion
+@@ -866,6 +870,8 @@ contains
+       call psb_bcast(ctxt,afmt)
+       call psb_bcast(ctxt,idim)
+       call psb_bcast(ctxt,pdecoeff)
++      call psb_bcast(ctxt,dt)
++      call psb_bcast(ctxt,nsteps)
+ 
+       call psb_bcast(ctxt,solve%kmethd)
+       call psb_bcast(ctxt,solve%istopc)
