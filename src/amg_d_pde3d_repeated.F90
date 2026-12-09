@@ -36,7 +36,8 @@
 !
 !
 !
-! Advance u_t + L u = 0 on the unit cube by backward Euler. L is the
+! Advance u_t + L u = 1 + 0.5*sin(2*pi*t) on the unit cube by backward Euler.
+! The spatially uniform heat source has period one and stays positive. L is the
 ! selected spatial operator (for POISSON, L = -(1/80) Laplacian).
 ! Start with zero interior temperature and the fixed Dirichlet values
 ! supplied by the selected coefficient module.
@@ -74,6 +75,8 @@ program amg_d_pde3d_repeated
    character(len=32)  :: pdecoeff
    integer(psb_ipk_) :: idim, nsteps, step
    real(psb_dpk_)    :: dt
+   real(psb_dpk_), parameter :: source_omega = 2.0_psb_dpk_ * acos(-done)
+   real(psb_dpk_)    :: t, source
    integer(psb_epk_) :: system_size, total_iter
 
    ! miscellaneous
@@ -608,8 +611,17 @@ program amg_d_pde3d_repeated
    call psb_barrier(ctxt)
    t1 = psb_wtime()
    do step = 1, nsteps
-      ! b holds the fixed boundary/source load. x still holds the previous step.
-      call psb_geaxpby(done,x,dzero,rhs,desc_a,info)
+
+      if( iam == psb_root_ ) then
+        write(psb_out_unit,'("")') 
+        write(psb_out_unit,'("Time step ",I0," of ",I0)') step, nsteps
+      end if
+      ! Backward Euler uses the source at the end of the step.
+      t = step * dt
+      source = done + 0.5_psb_dpk_ * sin(source_omega * t)
+      call rhs%set(dt * source)
+      ! Add the previous temperature and the fixed Dirichlet boundary load.
+      call psb_geaxpby(done,x,done,rhs,desc_a,info)
       if (info == psb_success_) call psb_geaxpby(dt,b,done,rhs,desc_a,info)
       if (info /= psb_success_) goto 9999
       select case(psb_toupper(trim(s_choice%kmethd)))
